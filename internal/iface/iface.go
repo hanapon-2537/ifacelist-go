@@ -2,8 +2,11 @@ package iface
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"sort"
+	"strings"
+	"text/tabwriter"
 )
 
 // Record is one interface row in the listing.
@@ -16,7 +19,7 @@ type Record struct {
 	Addresses []string
 }
 
-// Options controls filtering.
+// Options controls rendering and filtering.
 type Options struct {
 	UpOnly bool
 }
@@ -76,4 +79,28 @@ func Filter(records []Record, opts Options) []Record {
 		}
 	}
 	return filtered
+}
+
+// Render writes a stable, tab-aligned interface table.
+func Render(w io.Writer, records []Record, opts Options) error {
+	rows := Filter(records, opts)
+	writer := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	if _, err := fmt.Fprintln(writer, "NAME\tINDEX\tMTU\tSTATE\tADDRESSES"); err != nil {
+		return err
+	}
+
+	for _, record := range rows {
+		state := "down"
+		if record.Up {
+			state = "up"
+		}
+		addresses := strings.Join(record.Addresses, ",")
+		if addresses == "" {
+			addresses = "-"
+		}
+		if _, err := fmt.Fprintf(writer, "%s\t%d\t%d\t%s\t%s\n", record.Name, record.Index, record.MTU, state, addresses); err != nil {
+			return err
+		}
+	}
+	return writer.Flush()
 }
